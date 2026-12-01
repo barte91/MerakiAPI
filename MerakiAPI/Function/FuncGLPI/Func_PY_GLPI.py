@@ -113,11 +113,10 @@ def APP_GLPI_InveManu(entities,location,state):
         #query_OXO="SELECT * FROM glpi_plugin_genericobject_oxos \
         #INNER JOIN glpi_entities ON glpi_plugin_genericobject_oxos.entities_id=glpi_entities.id \
         #WHERE ("+queryAdd+") AND glpi_plugin_genericobject_oxos.is_template='0'"
-        query_OXO="SELECT oxo.id,asset.locations_id,asset.name,asset.states_id,asset.manufacturers_id,asset.assets_assetmodels_id,oxo.entities_id \
-        FROM glpi_plugin_fields_glpicustomassetoxoassetoxos as oxo \
-        INNER JOIN glpi_assets_assets as asset ON oxo.id=asset.id \
-        INNER JOIN glpi_entities ON oxo.entities_id=glpi_entities.id \
-        WHERE ("+queryAdd+")"
+        query_OXO="SELECT asset.id,asset.locations_id,asset.name,asset.states_id,asset.manufacturers_id,asset.assets_assetmodels_id,asset.entities_id \
+        FROM glpi_assets_assets as asset \
+        INNER JOIN glpi_entities ON asset.entities_id=glpi_entities.id \
+        WHERE ("+queryAdd+") AND asset.assets_assetdefinitions_id='1'"   # asset.assets_assetdefinitions_id='1'== OXO
 #       Conversione N.colonne=Description 0=id, 9=locations_id, 6=name, 10=states_id, networkequipmenttypes_id-99-OXO, 12=manufacturers_id, 13=PlgGen=networkequipmentmodels_id, 4=entities_id)
         index_id=0
         index_locations_id=1

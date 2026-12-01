@@ -75,8 +75,10 @@ def APP_GLPI_InveManu(entities,location,state):
     arrMACAddresses=FuncDB.CopiaCampiDB("SELECT * FROM glpi_networkports",8,1)                                      #Colonna 1 = items_id | colonna 8 = mac
     arrPropHW=FuncDB.CopiaCampiDB("SELECT * FROM glpi_plugin_fields_proprietariohwfielddropdowns",1,0)              #da Plugin - Proprietario HW 
     arrMaintSuppl=FuncDB.CopiaCampiDB("SELECT * FROM glpi_plugin_fields_maintenancesupplierfielddropdowns",1,0)     #da Plugin - Maintenance Supplier
-    arrGenericPlugin_Model=FuncDB.CopiaCampiDB("SELECT * FROM glpi_plugin_genericobject_oxomodels",1,0)             #da Plugin - Model Plugin Generci (es. per OXO)
-    arrGenericPlugin_Type=FuncDB.CopiaCampiDB("SELECT * FROM glpi_plugin_genericobject_types",4,0)                  #da Plugin - Type Plugin Generci (es. per OXO)
+    #arrGenericPlugin_Model=FuncDB.CopiaCampiDB("SELECT * FROM glpi_plugin_genericobject_oxomodels",1,0)            #da Plugin - Model Plugin Generci (es. per OXO)
+    #arrGenericPlugin_Type=FuncDB.CopiaCampiDB("SELECT * FROM glpi_plugin_genericobject_types",4,0)                 #da Plugin - Type Plugin Generci (es. per OXO)
+    arrAssets_Model=FuncDB.CopiaCampiDB("SELECT * FROM glpi_assets_assetmodels",2,0)                                #da Plugin - Assets Model (es. per OXO)
+    arrAssets_Types=FuncDB.CopiaCampiDB("SELECT * FROM glpi_assets_assetdefinitions",1,0)                           #da Plugin - Assets Definitions - Type (es. per OXO)
     arrPhoneTypes=FuncDB.CopiaCampiDB("SELECT * FROM glpi_phonetypes",1,0)                                          #Array Tipo per Phones
     arrPhoneModels=FuncDB.CopiaCampiDB("SELECT * FROM glpi_phonemodels",1,0)                                        #Array Modello per Phones
 
@@ -96,34 +98,39 @@ def APP_GLPI_InveManu(entities,location,state):
         WHERE ("+queryAdd+") AND glpi_networkequipments.is_template='0'"
 #       Conversione N.colonne=Description 0=id, 13=locations_id, 3=name, 23=states_id, 15=networkequipmenttypes_id, 17=manufacturers_id, 16=networkequipmentmodels_id, 1=entities_id)
         index_id=0
-        index_locations_id=13
+        index_locations_id=12
         index_name=3
-        index_states_id=23
-        index_networkequipmenttypes_id=15
-        index_manufacturers_id=17
-        index_networkequipmentmodels_id=16
+        index_states_id=21
+        index_networkequipmenttypes_id=14
+        index_manufacturers_id=16
+        index_networkequipmentmodels_id=15
         index_entities_id=1
         #create matrix with all info necessary
         arrRisQuery_NTWEquipment=FuncDB.CopiaRisQuery_14_filed(query_NTWEquipment,
                                                                index_id,index_locations_id,index_name,index_states_id,index_networkequipmenttypes_id,index_manufacturers_id,index_networkequipmentmodels_id,index_entities_id,
                                                                arrLocations,arrStates,arrNetweqTypes,arrVendors,arrNetweqModels,arrEntities)
         #####################Query per recuperare dati CENTRALI TELEFONICHE - da Plugin OXO ####################
-        query_OXO="SELECT * FROM glpi_plugin_genericobject_oxos \
-        INNER JOIN glpi_entities ON glpi_plugin_genericobject_oxos.entities_id=glpi_entities.id \
-        WHERE ("+queryAdd+") AND glpi_plugin_genericobject_oxos.is_template='0'"
+        #query_OXO="SELECT * FROM glpi_plugin_genericobject_oxos \
+        #INNER JOIN glpi_entities ON glpi_plugin_genericobject_oxos.entities_id=glpi_entities.id \
+        #WHERE ("+queryAdd+") AND glpi_plugin_genericobject_oxos.is_template='0'"
+        query_OXO="SELECT oxo.id,asset.locations_id,asset.name,asset.states_id,asset.manufacturers_id,asset.assets_assetmodels_id,oxo.entities_id \
+        FROM glpi_plugin_fields_glpicustomassetoxoassetoxos as oxo \
+        INNER JOIN glpi_assets_assets as asset ON oxo.id=asset.id \
+        INNER JOIN glpi_entities ON oxo.entities_id=glpi_entities.id \
+        WHERE ("+queryAdd+")"
 #       Conversione N.colonne=Description 0=id, 9=locations_id, 6=name, 10=states_id, networkequipmenttypes_id-99-OXO, 12=manufacturers_id, 13=PlgGen=networkequipmentmodels_id, 4=entities_id)
         index_id=0
-        index_locations_id=9
-        index_name=6
-        index_states_id=10
+        index_locations_id=1
+        index_name=2
+        index_states_id=3
         index_networkequipmenttypes_id=99  # Valore Arbitrario per poterlo forzare in OXO - è dato dal fatto che in query_FONIA sia specificato tabella OXO
-        index_manufacturers_id=12
-        index_networkequipmentmodels_id=13
-        index_entities_id=4
+        index_manufacturers_id=4
+        index_networkequipmentmodels_id=5
+        index_entities_id=6
         #create matrix with all info necessary 
         arrRisQuery_OXO=FuncDB.CopiaRisQuery_14_filed(query_OXO,
                                                       index_id,index_locations_id,index_name,index_states_id,index_networkequipmenttypes_id,index_manufacturers_id,index_networkequipmentmodels_id,index_entities_id,
-                                                      arrLocations,arrStates,arrGenericPlugin_Type,arrVendors,arrGenericPlugin_Model,arrEntities)
+                                                      arrLocations,arrStates,arrAssets_Types,arrVendors,arrAssets_Model,arrEntities)
         #####################Query per recuperare dati FONIA (Telefoni+IBS+Schede) - da Plugin OXO ####################
         query_FONIA="SELECT * FROM glpi_phones \
         INNER JOIN glpi_entities ON glpi_phones.entities_id=glpi_entities.id \
@@ -143,6 +150,7 @@ def APP_GLPI_InveManu(entities,location,state):
                                                       arrLocations,arrStates,arrPhoneTypes,arrVendors,arrPhoneModels,arrEntities)
 #       Unisco tutti gli array
         arrRisQuery= arrRisQuery_NTWEquipment + arrRisQuery_OXO + arrRisQuery_FONIA
+        #arrRisQuery= arrRisQuery_OXO
 #       Solo per TEST
         #arrRisQuery= arrRisQuery_NTWEquipment
 

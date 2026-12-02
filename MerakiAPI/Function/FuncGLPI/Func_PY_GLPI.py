@@ -136,12 +136,12 @@ def APP_GLPI_InveManu(entities,location,state):
         WHERE ("+queryAdd+") AND glpi_phones.is_template='0'"
 #       Conversione N.colonne=Description 0=id, 11=locations_id, 2=name, 26=states_id, 12=Phonetypes_id, 19=manufacturers_id, 13=PhoneModel_id_id, 4=entities_id)
         index_id=0
-        index_locations_id=11
+        index_locations_id=10
         index_name=2
-        index_states_id=26
-        index_networkequipmenttypes_id=12  
-        index_manufacturers_id=19
-        index_networkequipmentmodels_id=13
+        index_states_id=24
+        index_networkequipmenttypes_id=11 
+        index_manufacturers_id=18
+        index_networkequipmentmodels_id=12
         index_entities_id=1
         #create matrix with all info necessary 
         arrRisQuery_FONIA=FuncDB.CopiaRisQuery_14_filed(query_FONIA,
@@ -149,7 +149,7 @@ def APP_GLPI_InveManu(entities,location,state):
                                                       arrLocations,arrStates,arrPhoneTypes,arrVendors,arrPhoneModels,arrEntities)
 #       Unisco tutti gli array
         arrRisQuery= arrRisQuery_NTWEquipment + arrRisQuery_OXO + arrRisQuery_FONIA
-        #arrRisQuery= arrRisQuery_OXO
+        #arrRisQuery= arrRisQuery_FONIA
 #       Solo per TEST
         #arrRisQuery= arrRisQuery_NTWEquipment
 

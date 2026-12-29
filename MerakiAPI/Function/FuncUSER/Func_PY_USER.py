@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests,json,csv,io, datetime, zipfile
 from Function.FuncMeraki import Func_PY_Meraki as FuncMeraki
 from Function.FuncJSON import Func_PY_JSON as FuncJSON
+from Function.FuncZabbix import Func_PY_Zabbix as FuncZabbix
 
 #Get Netwrok per @app.route
 def get_networks(orgID):
@@ -119,19 +120,22 @@ def get_SwitchDetails_by_Serial_parallel(serial):
     return None
 
 
-def get_ListSwitch_by_NtwID(ntwID, max_workers=10):
+def get_ListSwitch_by_NtwID(orgID, ntwID,max_workers=10, ):
     """
     Restituisce la lista di switch presenti in una singola network Meraki.
     
     Args:
         ntwID (str): ID della network Meraki
+        orgID (str): ID della organizzazione Meraki
     
     Returns:
         list[dict]: lista di switch con serial, name, model, lanIp, network_name e tags
     """
     switch_list = []
     try:
-        switches = FuncMeraki.API_GetSwByNtwID(ntwID)  # tutti i dispositivi della network
+        switches = FuncMeraki.API_GetSwByNtwID(orgID, ntwID)  # tutti i dispositivi della network
+        #DEBUG - DA CANCELLARE
+        print(f"DEBUG----Network {ntwID} - dispositivi restituiti da API_GetSwByNtwID: {len(switches)}")
         network_name = FuncMeraki.getNtwNameByID(ntwID)       # chiamiamo solo una volta per network
 
        # Parallelizza il recupero dettagli switch
@@ -141,9 +145,12 @@ def get_ListSwitch_by_NtwID(ntwID, max_workers=10):
             for future in as_completed(futures):
                 serial = futures[future]
                 sw_detail = future.result()
-                if sw_detail and sw_detail["model"].startswith("MS"):
+                # ORIGinale: - if sw_detail and sw_detail["model"].startswith("MS"):
+                if sw_detail: # @++
                     sw_detail["network_name"] = network_name
                     switch_list.append(sw_detail)
+            #DEBUG - DA CANCELLARE
+            print(f"DEBUG----Network {ntwID} - dispositivi restituiti da API_GetSwByNtwID: {len(switches)}")
 
         #for serial, name in switches:
         #    sw_detail = FuncMeraki.get_SwitchDetails_by_Serial(serial)
@@ -157,11 +164,12 @@ def get_ListSwitch_by_NtwID(ntwID, max_workers=10):
     return switch_list
 
 
-def get_Allswitch_by_NtwType(ListNtw, max_workers=10):
+def get_Allswitch_by_NtwType(orgID, ListNtw, max_workers=10):
     """
     Restituisce la lista di switch per un tipo di network (più network).
     
     Args:
+        orgID (str): ID della organizzazione Meraki
         ListNtw (list[str]): Lista di network ID appartenenti allo stesso tipo
     
     Returns:
@@ -170,7 +178,7 @@ def get_Allswitch_by_NtwType(ListNtw, max_workers=10):
     all_switches = []
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         # Lancia tutte le chiamate API in parallelo
-        future_to_ntw = {executor.submit(get_ListSwitch_by_NtwID, ntwID): ntwID for ntwID in ListNtw}
+        future_to_ntw = {executor.submit(get_ListSwitch_by_NtwID, orgID, ntwID): ntwID for ntwID in ListNtw}
 
         for future in as_completed(future_to_ntw):
             ntwID = future_to_ntw[future]
@@ -205,6 +213,7 @@ def get_AllPorts_from_SwitchList(switch_list):
             ports = []
 
         for p in ports:
+            profile_name=""
             if p.get("profile", {}).get("enabled") is True:
                 profile_id = p.get("profile", {}).get("id")
                 profile_name= FuncMeraki.API_GetPortProfileName(sw.get("network_id"),profile_id)
@@ -813,3 +822,91 @@ def flatten_port_dict(prefix, data, result):
         else:
             # numeri e bool
             result[new_key] = value
+
+def get_AllPortsDown(orgID, ntwID, networkType, days):
+    """
+    Recupera tutte le porte degli switch delle network selezionate
+    utilizzando i dati Zabbix.
+    Restituisce una lista di dizionari pronta per il CSV.
+    """
+    # 1. Selezione network
+    if networkType == "SINGLE":
+        ListNtw = [ntwID]
+    else:
+        ListNtw = get_networks_ID(orgID, networkType)
+        ListNtw = [ntw[0] for ntw in ListNtw]
+    # 2. Recupero switch Meraki
+    all_switches = get_Allswitch_by_NtwType(orgID, ListNtw)
+    # 3. Recupero host Zabbix tramite seriale
+    serials = [
+        sw.get("serial")
+        for sw in all_switches
+        if sw.get("serial")
+    ]
+    hosts_by_serial = FuncZabbix.zabbix_GetHostsBySerial(serials)
+    # 4. Preparazione righe CSV
+    records = []
+    for sw in all_switches:
+        serial = sw.get("serial", "")
+        host = hosts_by_serial.get(serial)
+        # Stato host Zabbix
+        if not host:
+            stato_host = "NON TROVATO"
+            ports = []
+        else:
+            stato_host = (
+                "DISABILITATO"
+                if host.get("status") == "1"
+                else "ATTIVO"
+            )
+            # 5. Recupero e parsing porte Zabbix
+            hostid = host.get("hostid")
+            items = FuncZabbix.zabbix_DebugSwitchPortItems(hostid)
+
+            for item in items:
+                if "linkstatus" in item.get("key_", "").lower():
+                    print(
+                        "DEBUG LINKSTATUS:",
+                        "ITEMID:", item.get("itemid"),
+                        "| KEY:", item.get("key_"),
+                        "| VALUE:", item.get("lastvalue"),
+                        "| LASTCLOCK:", item.get("lastclock"),
+                        "| VALUE_TYPE:", item.get("value_type")
+                    )
+
+            ports = FuncZabbix.zabbix_ParseSwitchPortItems(items)
+        # 6. Dati comuni dello switch
+        switch_data = {
+            "Network_name": sw.get("network_name", ""),
+            "Switch_name": sw.get("name", ""),
+            "serial": serial,
+            "tags_switch": " | ".join(sw.get("tags", [])),
+            "STATO-HOST": stato_host
+        }
+        # 7. Una riga per ogni porta
+        if ports:
+            for port in ports:
+                record = {
+                    **switch_data,
+                    "port_number": port.get("port_number", ""),
+                    "port_description": port.get("port_description", ""),
+                    "enabled": port.get("enabled", ""),
+                    "speedNego": port.get("speedNego", ""),
+                    "status": port.get("status", ""),
+                    "LastStatusChange": port.get("LastStatusChange", "N/D")
+                }
+
+                records.append(record)
+        else:
+            # Mantiene anche gli switch senza porte
+            record = {
+                **switch_data,
+                "port_number": "",
+                "port_description": "",
+                "enabled": "",
+                "speedNego": "",
+                "status": "",
+                "LastStatusChange": "N/D"
+            }
+            records.append(record)
+    return records

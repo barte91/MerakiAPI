@@ -552,3 +552,37 @@ def build_output_row(
         "stpGuard": payload.get("stpGuard") if payload else None,
         "linkNegotiation": payload.get("linkNegotiation") if payload else None,
     }
+
+
+def Generate_CSV_PortsDown(records):
+
+    output = io.StringIO()
+
+    fieldnames = [
+        "Network_name",
+        "Switch_name",
+        "serial",
+        "tags_switch",
+        "port_number",
+        "port_description",
+        "enabled",
+        "speedNego",
+        "status",
+        "LastStatusChange",
+        "STATO-HOST"
+    ]
+
+    writer = csv.DictWriter(
+        output,
+        fieldnames=fieldnames,
+        delimiter=';'
+    )
+
+    writer.writeheader()
+    writer.writerows(records)
+
+    mem = io.BytesIO()
+    mem.write(output.getvalue().encode('utf-8-sig'))
+    mem.seek(0)
+
+    return mem

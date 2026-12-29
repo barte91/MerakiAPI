@@ -34,14 +34,21 @@
         <!-- SELEZIONE SWITCH -->
         <label for="SWSelect">Seleziona Switch:</label><br>
         <!--<select id="SWSelect" name="SWSelect">
-        <option value="">Seleziona prima una rete</option>
-        </select><br> -->
+    <option value="">Seleziona prima una rete</option>
+    </select><br> -->
         <select id="SWSelect" name="SWSelect">
             <option value="">Tutti gli switch</option>
         </select><br>
 
-        <input type="submit" value="Scarica File CSV">
+        <!-- LISTA PORTE DA MERAKI -->
+        <input type="submit" value="CSV-tutte le Porte da Meraki">
 
+        <!-- REPORT PORTE DOWN - DEFAULT: 45 GIORNI-->
+        <hr>
+        <h2>Estrazione porte inattive da Zabbix</h2>
+        <label for="daysDown">Giorni senza variazione:</label><br>
+        <input type="number" id="daysDown" name="daysDown" value="45" min="1" required><br>
+        <button type="submit" formaction="/api/get_ports_down" formmethod="GET" style="margin-top: 10px;">CSV - Porte inattive da Zabbix</button>
     </form>
 </body>
 </html>

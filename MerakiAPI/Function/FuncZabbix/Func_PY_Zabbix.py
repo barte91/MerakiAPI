@@ -39,6 +39,37 @@ def zabbix_SendAPI(method, params=None, request_id=1):
         raise RuntimeError(f"Zabbix API error: {data['error']}")
     return data["result"]
 
+# Funzione per ottenere gli host Zabbix tramite la macro host {$SERIAL}
+def zabbix_GetHostsBySerial(serials):
+    """
+    Cerca gli host Zabbix tramite la macro host {$SERIAL}.
+    Restituisce un dizionario:
+    {serial: host}
+    """
+
+    params = {
+        "output": ["hostid", "host", "name", "status"],
+        "selectMacros": ["macro", "value"],
+#        "filter": {
+#            "status": 0
+#        }
+    }
+
+    hosts = zabbix_SendAPI("host.get", params)
+
+    serials = set(serials)
+    result = {}
+
+    for host in hosts:
+        for macro in host.get("macros", []):
+            if macro.get("macro") == "{$SERIAL}":
+                serial = macro.get("value", "").strip()
+
+                if serial in serials:
+                    result[serial] = host
+
+    return result
+
 #Funzione ADD Macro in HOST
 def zabbix_AddMacro_to_Host_By_Meraki(merHost,orgId):
     #Get HostID e HostName da Zabbix
@@ -368,4 +399,199 @@ def AddAllToHostGroupHierarchy(hierarchy):
 
     return result
 
-    
+
+##################### ----------------------------------------------------------------------------------
+
+def zabbix_SortSwitchPorts(ports):
+    """
+    Ordina le porte:
+      - MS Series: numericamente (1, 2, 3...)
+      - C9xxx Series: per tipo interfaccia e numerazione (1/0/1, 1/0/2...)
+    """
+
+    import re
+
+    if not ports:
+        return []
+
+    # MS Series: identificativi numerici
+    if all(p["port_number"].isdigit() for p in ports):
+        return sorted(
+            ports,
+            key=lambda p: int(p["port_number"])
+        )
+
+    # C9xxx Series: identificativi tipo GigabitEthernet1/0/1
+    def sort_port(port):
+        name = port["port_number"]
+        match = re.match(r"^(.*?)(\d+(?:/\d+)*)$", name)
+
+        if match:
+            interface_type = match.group(1)
+            numbers = tuple(
+                int(n) for n in match.group(2).split("/")
+            )
+            return (interface_type, numbers)
+
+        return (name, ())
+
+    return sorted(ports, key=sort_port)
+
+
+def zabbix_ParseSwitchPortItems(items):
+    """
+    Aggrega gli item delle porte Meraki in record unici.
+
+    Supporta:
+      - MS Series: meraki.ms.port.*
+      - C9xxx Series: meraki.c9.port.*
+      - Porte normali e critical
+
+    Restituisce:
+      port_number, port_description, enabled, speedNego,
+      status, LastStatusChange
+    """
+
+    import re
+
+    ports = {}
+
+    patterns = {
+        "description": re.compile(
+            r"^meraki\.(ms|c9)\.(?:critical\.)?port\.description\[(.+)\]$"
+        ),
+        "adminstatus": re.compile(
+            r"^meraki\.(ms|c9)\.(?:critical\.)?port\.adminstatus\[(.+)\]$"
+        ),
+        "speednego": re.compile(
+            r"^meraki\.(ms|c9)\.(?:critical\.)?port\.speednego\[(.+)\]$"
+        ),
+        "linkstatus": re.compile(
+            r"^meraki\.(ms|c9)\.(?:critical\.)?port\.linkstatus\[(.+)\]$"
+        )
+    }
+
+    for item in items:
+
+        key = item.get("key_", "")
+        value = item.get("lastvalue", "")
+
+        for field, pattern in patterns.items():
+
+            match = pattern.match(key)
+
+            if match:
+                port_number = match.group(2)
+
+                if port_number not in ports:
+                    ports[port_number] = {
+                        "port_number": port_number,
+                        "port_description": "",
+                        "enabled": "",
+                        "speedNego": "",
+                        "status": "",
+                        "LastStatusChange": "N/D"
+                    }
+
+                field_name = {
+                    "description": "port_description",
+                    "adminstatus": "enabled",
+                    "speednego": "speedNego",
+                    "linkstatus": "status"
+                }[field]
+
+                ports[port_number][field_name] = value
+
+                # Calcolo ultima variazione LinkStatus
+                if field == "linkstatus":
+                    itemid = item.get("itemid")
+
+                    if itemid:
+                        ports[port_number]["LastStatusChange"] = (
+                            zabbix_GetLastStatusChange(itemid, value)
+                        )
+
+                break
+
+    return zabbix_SortSwitchPorts(list(ports.values()))
+
+#Funzione per recuperare tutti gli item delle porte di uno switch Zabbix tramite hostid - Usato da PortsDown
+def zabbix_DebugSwitchPortItems(hostid):
+    params = {
+        "output": [
+            "itemid",
+            "hostid",
+            "name",
+            "key_",
+            "lastvalue",
+            "lastclock", 
+            "value_type"
+        ],
+        "hostids": [hostid],
+        "search": {
+            "key_": "meraki."
+        },
+        "searchByAny": False,
+        "sortfield": "name",
+        "sortorder": "ASC"
+    }
+
+    return zabbix_SendAPI("item.get", params)
+
+#Funzione per recuperare la cronologia degli item delle porte di uno switch Zabbix tramite itemid - Usato da PortsDown
+
+def zabbix_GetItemHistory(itemid, limit=2000):
+
+    params = {
+        "output": "extend",
+        "history": 1,
+        "itemids": [itemid],
+        "sortfield": "clock",
+        "sortorder": "DESC",
+        "limit": limit
+    }
+
+    return zabbix_SendAPI("history.get", params)
+
+def zabbix_GetLastStatusChange(itemid, current_value, limit=2000):
+    """
+    Calcola da quanto tempo LinkStatus mantiene il valore attuale.
+    Se non trova una variazione, usa il record più vecchio disponibile.
+    """
+
+    history = zabbix_GetItemHistory(itemid, limit)
+
+    if not history:
+        return "N/D"
+
+    last_matching_record = None
+
+    for record in history:
+        if record.get("value") == current_value:
+            last_matching_record = record
+        else:
+            # Trovata la precedente variazione di stato
+            break
+
+    if not last_matching_record:
+        return "N/D"
+
+    timestamp = int(last_matching_record["clock"])
+
+    elapsed = int(datetime.now().timestamp()) - timestamp
+
+    if elapsed < 0:
+        elapsed = 0
+
+    days = elapsed // 86400
+    hours = (elapsed % 86400) // 3600
+    minutes = (elapsed % 3600) // 60
+
+    if days > 0:
+        return f"{days} days ago"
+    elif hours > 0:
+        return f"{hours} hours ago"
+    elif minutes > 0:
+        return f"{minutes} minutes ago"
+    else:
+        return "Less than a minute ago"

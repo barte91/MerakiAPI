@@ -415,14 +415,14 @@ def PortDownMeraki():
         #modification_type = request.form['ModifynetworkType']  # Ottieni il valore da ModificationType
         selected_ntwtype = request.form['networkType']
         if selected_ntwtype == "SINGLE": # se la network selezionata è "SINGOLA NETWORK faccio la modifica solo sulla rete selezioanata, else su tutte le reti facenti parte del type
-            ListNtw = request.form['ntwID']
+            ListNtw = [request.form['ntwID']]
         else:
             # Ottieni i network filtrati chiamando get_networks - tutte le network facenti parte del ntwType
             ListNtw = FuncUser.get_networks_ID(orgID,selected_ntwtype)
             # ListNtw deve contenere solo gli ID
             ListNtw = [ntw[0] for ntw in ListNtw]
         # 1.Recupero la lista di tutti gli switch
-        all_switches = FuncUser.get_Allswitch_by_NtwType(ListNtw)
+        all_switches = FuncUser.get_Allswitch_by_NtwType(orgID, ListNtw)
         # 2.Recupero la lista di tutti gli switch
         all_ports = FuncUser.get_AllPorts_from_SwitchList(all_switches)
         # 3.Genera CSV e lo fa scaricare
@@ -438,8 +438,19 @@ def PortDownMeraki():
 
 @app.route('/api/get_ports_down', methods=['GET'])
 def get_ports_down():
-    down_ports = FuncMeraki.GetSwPorts()  # Funzione che recupera i dati richiesti - ****DA FARE -  NON COMPLETATA ************
-    return jsonify(down_ports)
+    orgID = request.args.get('orgID')
+    ntwID = request.args.get('ntwID')
+    networkType = request.args.get('networkType')
+    days = request.args.get('days', default=45, type=int)
+
+    # Recupero dati da Meraki e Zabbix
+    records = FuncUser.get_AllPortsDown(orgID,ntwID, networkType, days)
+
+    # Generate CSV
+    csv_output = FuncFILE.Generate_CSV_PortsDown(records)
+
+    return send_file(csv_output, mimetype='text/csv', as_attachment=True, download_name='API_PortsDown.csv')
+ 
 
 ###### PAGINA - Inventario Apparati Meraki
 @app.route('/api/API-InventoryMeraki', methods=['GET', 'POST'])

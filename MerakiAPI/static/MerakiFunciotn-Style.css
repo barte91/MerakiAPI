@@ -37,6 +37,20 @@ input[type="submit"], input[type="button"] {
         background-color: #45a049;
     }
 
+
+button[type="submit"] {
+    background-color: #4CAF50;
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    cursor: pointer;
+    transition: background-color 0.3s;
+}
+
+    button[type="submit"]:hover {
+        background-color: #45a049;
+    }
+
 pre {
     background-color: #f4f4f4;
     padding: 10px;

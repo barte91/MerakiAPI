@@ -313,19 +313,22 @@ def API_GetOrgNetworks(orgID):
  
 ## API - VARIE
 #
-def API_GetSwByNtwID(ntwID):
+def API_GetSwByNtwID(orgID,ntwID):  # AGGIUNTO NUOVA API CHE VUOLE ORGID - CHIAMATE DA AGGIORNARE
     """
     Restituisce tutti gli switch di una network Meraki.
     Args:
         ntwID (str): ID della network Meraki
+        orgID (str): ID della organizzazione Meraki
     Returns:
         list[tuple]: lista di tuple (serial, name)
     """
     try:
         dashboard = meraki.DashboardAPI(KEY)
-        devices = dashboard.networks.getNetworkDevices(ntwID)  # ottieni tutti i dispositivi della network
+        # DEPRECATED OCT 2024 -- devices = dashboard.networks.getNetworkDevices(ntwID)  # ottieni tutti i dispositivi della network
+        devices = dashboard.organizations.getOrganizationDevices(orgID,networkIds=[ntwID], total_pages='all')  # ottieni tutti i dispositivi della network
         # Filtra solo gli switch
-        sw = [(d['serial'], d['name']) for d in devices if d['model'].startswith('MS')]  # MS = Meraki Switch
+        # OLD - productType by Model sw = [(d['serial'], d['name']) for d in devices if d['model'].startswith('MS')]  # MS = Meraki Switch
+        sw = [(d['serial'], d['name']) for d in devices if d.get('productType')=='switch']  # usiamo ProductType by Model per filtrare solo gli switch Meraki
         # Ordina per nome
         ListSw = sorted(sw, key=lambda x: x[1])
         return ListSw

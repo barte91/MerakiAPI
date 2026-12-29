@@ -862,18 +862,6 @@ def get_AllPortsDown(orgID, ntwID, networkType, days):
             # 5. Recupero e parsing porte Zabbix
             hostid = host.get("hostid")
             items = FuncZabbix.zabbix_DebugSwitchPortItems(hostid)
-
-            for item in items:
-                if "linkstatus" in item.get("key_", "").lower():
-                    print(
-                        "DEBUG LINKSTATUS:",
-                        "ITEMID:", item.get("itemid"),
-                        "| KEY:", item.get("key_"),
-                        "| VALUE:", item.get("lastvalue"),
-                        "| LASTCLOCK:", item.get("lastclock"),
-                        "| VALUE_TYPE:", item.get("value_type")
-                    )
-
             ports = FuncZabbix.zabbix_ParseSwitchPortItems(items)
         # 6. Dati comuni dello switch
         switch_data = {
